@@ -1,10 +1,31 @@
 # Host definitions. Features in modules/ are appended per host: a module
 # imported here exists on that machine, one not imported doesn't. Base Home
 # Manager config (home.nix + shared modules) applies to every host.
-{inputs, ...}: let
+{
+  config,
+  inputs,
+  ...
+}: let
   # hax isn't in nixpkgs yet; build it from the locked flake input.
   haxOverlay = final: prev: {
     hax = final.callPackage ./packages/hax.nix {src = inputs.hax;};
+  };
+
+  # deploy-rs' overlay builds its CLI from deploy-rs' own nixpkgs pin, which
+  # has no binary cache. This README recipe keeps the overlay's lib (the
+  # activate.* helpers) but swaps in our nixpkgs' binary-cached CLI, so
+  # neither the activator closure nor `nix run #deploy` compiles Rust.
+  deployPkgs = import inputs.nixpkgs {
+    system = "x86_64-linux";
+    overlays = [
+      inputs.deploy-rs.overlays.default
+      (final: prev: {
+        deploy-rs = {
+          deploy-rs = (import inputs.nixpkgs {system = "x86_64-linux";}).deploy-rs;
+          lib = prev.deploy-rs.lib;
+        };
+      })
+    ];
   };
 
   # Shared Home Manager wiring: one definition for every host. home.nix is
@@ -87,6 +108,56 @@ in {
         nix.registry.nixpkgs.flake = inputs.nixpkgs;
       }
     ];
+  };
+
+  # ThinkPad T490s, repurposed as a headless tailnet server. Same shared
+  # features as saturn (tailscale, Rex login server, base Home Manager),
+  # minus everything desktop: the extra-module list stays empty. The
+  # hardware scan is generated on the machine at install (runbook in
+  # titan/hardware-configuration.nix).
+  flake.nixosConfigurations.titan = inputs.nixpkgs.lib.nixosSystem {
+    system = "x86_64-linux";
+    # Modules may declare {inputs, ...} to reach flake inputs
+    specialArgs = {inherit inputs;};
+    modules = [
+      ./titan/configuration.nix
+      # Appended features (system-level):
+      ./modules/tailscale.nix
+      inputs.rex.nixosModules.default
+      ./modules/rex.nix
+      inputs.home-manager.nixosModules.home-manager
+      {
+        # Server baseline: base home.nix only — no walker, gnome,
+        # discord, … appended.
+        home-manager = hmFor "xavier" "/home/xavier" [];
+        nixpkgs.overlays = [haxOverlay];
+        # Bare `nixpkgs#` references (incl. comma) resolve to the exact
+        # locked rev this system was built from.
+        nix.registry.nixpkgs.flake = inputs.nixpkgs;
+      }
+    ];
+  };
+
+  # deploy-rs: remote deployments to titan, from any device holding the
+  # flake and saturn's SSH key:
+  #   nix run ~/config#deploy -- ~/config#titan
+  # Connects as root over the tailnet (root SSH is key-only — see
+  # titan/configuration.nix), so activation never goes through sudo. Magic
+  # rollback reverts a switch that cannot be confirmed afterwards;
+  # activate.nixos special-cases systemd-boot for that.
+  flake.deploy = {
+    sshUser = "root";
+    nodes.titan = {
+      # MagicDNS name on the tailnet (the tailscale IP works too).
+      hostname = "titan.taildcacd.ts.net";
+      profiles.system = {
+        user = "root";
+        # Saturn pushes the closure it already built over the tailnet
+        # instead of titan substituting from cache.nixos.org.
+        fastConnection = true;
+        path = deployPkgs.deploy-rs.lib.activate.nixos config.flake.nixosConfigurations.titan;
+      };
+    };
   };
 
   flake.darwinConfigurations.${macHost} = mac;

@@ -74,6 +74,11 @@
     rex.url = "https://pkgs.superlogical.com/rex/nix/preview.tar.gz";
     rex.inputs.nixpkgs.follows = "nixpkgs";
 
+    # Remote NixOS deployments to titan (deploy output in hosts.nix). Keeps
+    # its own nixpkgs pin for the activator toolchain, per deploy-rs' README
+    # (hosts.nix swaps in our binary-cached nixpkgs CLI via the overlay).
+    deploy-rs.url = "github:serokell/deploy-rs";
+
     flake-parts.url = "github:hercules-ci/flake-parts";
   };
 
@@ -92,6 +97,22 @@
         imports = [./hosts.nix];
 
         perSystem = {pkgs, ...}: {
+          # deploy-rs CLI from nixpkgs (binary-cached; the deploy-rs flake
+          # input only pins the overlay/lib, see hosts.nix): deploy titan
+          # with `nix run ~/config#deploy -- ~/config#titan`.
+          apps = pkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
+            deploy = {
+              type = "app";
+              program = "${pkgs.deploy-rs}/bin/deploy";
+            };
+          };
+
+          # `nix flake check` validates the deploy-rs schema and builds the
+          # declared profiles (both advised by deploy-rs' README).
+          checks = pkgs.lib.optionalAttrs pkgs.stdenv.isLinux (
+            inputs.deploy-rs.lib.${pkgs.stdenv.hostPlatform.system}.deployChecks config.flake.deploy
+          );
+
           # `nix fmt` runs alejandra over the tree. Bare `nix fmt` passes no
           # arguments, which would make alejandra read stdin, so default to `.`.
           formatter = pkgs.writeShellScriptBin "alejandra" ''

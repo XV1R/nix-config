@@ -4,7 +4,7 @@
 # are xavier's own shell, files, and permissions (the shared mode would run
 # everything as a `rex` system account instead).
 #
-# Reached through Tailscale Serve at https://saturn.<tailnet>.ts.net:7297;
+# Reached through Tailscale Serve at https://<host>.<tailnet>.ts.net:7297;
 # the Rex client tries 7297 after 443, so the bare hostname is enough in
 # "Add Remote Host…". Needs modules/tailscale.nix and the
 # rex.nixosModules.default import (both appended in hosts.nix).

@@ -1,4 +1,4 @@
-# Tailscale: saturn's private network for personal services (Rex, Miniflux).
+# Tailscale: our private tailnet for personal services (Rex, Miniflux).
 # Services are published to the tailnet with Tailscale Serve, which runs
 # inside tailscaled, so no LAN firewall ports are opened for them.
 #
