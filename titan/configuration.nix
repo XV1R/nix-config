@@ -58,14 +58,22 @@ in {
   time.timeZone = "America/New_York";
   i18n.defaultLocale = "en_US.UTF-8";
 
-  # No password is declared: xavier's account starts locked, the key above
-  # logs in, and `passwd` on first login gives sudo something to ask for.
   # Root carries the same key for deploy-rs (which activates as root) and
   # emergencies; its password stays locked.
+  #
+  # Wi-Fi-only bootstrap: at first boot titan has no network yet (the live
+  # ISO's Wi-Fi profile does not persist into the installed system), and
+  # key-only SSH can't help without network — so the console needs a
+  # one-time password to get NetworkManager a profile. initialPassword
+  # applies only when the account is created (first activation): log in
+  # once at the console, set the real password with `passwd`, and drop
+  # this line from the config once titan is on the tailnet (the password
+  # persists in /etc/shadow, and this line never re-applies).
   users.users.xavier = {
     isNormalUser = true;
     description = "xavier";
     extraGroups = ["wheel"];
+    initialPassword = "titan-first-boot";
     openssh.authorizedKeys.keys = [loginKey];
   };
 

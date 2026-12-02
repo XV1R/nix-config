@@ -42,11 +42,15 @@
 #       ssh root@<lan-ip> \
 #         "nixos-install --system $path --root /mnt --no-root-passwd"
 #
-#  5. Reboot, then one-time setup on titan (ssh xavier@<lan-ip> from
-#     saturn — same key; the console can't log in yet because no password
-#     is set):
-#       passwd                                # sudo needs a password
+#  5. Reboot, then at the laptop console — a Wi-Fi-only box has no
+#     network (and no SSH) until NetworkManager gets a profile, and the
+#     initialPassword in titan/configuration.nix is what makes console
+#     login possible:
+#       passwd                                # your real password, for sudo
 #       sudo nmcli device wifi connect "SSID" password "…"
+#       ip addr                               # note the LAN IP
+#     Then from saturn — key-based from here on:
+#       ssh xavier@<lan-ip>
 #       sudo tailscale up                     # enroll + approve in the
 #                                             # admin console; delete the
 #                                             # stale offline peer QWERTY
