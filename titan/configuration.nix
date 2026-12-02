@@ -1,7 +1,9 @@
-# titan — the ThinkPad T490s, repurposed as a headless tailnet server.
+# titan — the ThinkPad T490s, repurposed as a tailnet server.
 # A sibling of saturn: same tailnet (modules/tailscale.nix, appended in
 # hosts.nix), same Rex login server (modules/rex.nix), same base Home
-# Manager setup (home.nix) — minus the desktop modules.
+# Manager setup (home.nix). A KDE Plasma console is kept for local
+# administration (see the desktop section below) — drop it to go headless
+# whenever titan has proven itself.
 # Deployed from saturn over the tailnet with deploy-rs (flake.deploy in
 # hosts.nix); magic rollback reverts a switch that breaks SSH or boot:
 #   nix run ~/config#deploy -- ~/config#titan
@@ -55,6 +57,30 @@ in {
   services.fstrim.enable = true;
   zramSwap.enable = true;
 
+  # Local console desktop, kept from the installer's setup: handy for
+  # at-the-laptop administration (a browser for auth URLs, a terminal,
+  # journalctl). Costs ~1G of RAM idle on a 16G box that mostly runs
+  # with the lid closed; delete this block to go headless later.
+  services.xserver.enable = true;
+  services.displayManager.sddm.enable = true;
+  services.desktopManager.plasma6.enable = true;
+  services.xserver.xkb = {
+    layout = "us";
+    variant = "";
+  };
+  # Sound for the desktop session.
+  services.pulseaudio.enable = false;
+  security.rtkit.enable = true;
+  services.pipewire = {
+    enable = true;
+    alsa.enable = true;
+    alsa.support32Bit = true;
+    pulse.enable = true;
+  };
+  # A browser on the console is surprisingly useful (tailscale auth,
+  # admin pages). Kate was the installer's pick; kept.
+  programs.firefox.enable = true;
+
   time.timeZone = "America/New_York";
   i18n.defaultLocale = "en_US.UTF-8";
 
@@ -72,7 +98,11 @@ in {
   users.users.xavier = {
     isNormalUser = true;
     description = "xavier";
-    extraGroups = ["wheel"];
+    # networkmanager: the Plasma network applet manages Wi-Fi locally.
+    extraGroups = ["wheel" "networkmanager"];
+    packages = with pkgs; [
+      kdePackages.kate
+    ];
     initialPassword = "titan-first-boot";
     openssh.authorizedKeys.keys = [loginKey];
   };
