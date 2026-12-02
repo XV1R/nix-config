@@ -1,7 +1,5 @@
 # Home Manager settings specific to the work Mac, appended in hosts.nix.
-{inputs, ...}: {
-  home.packages = [inputs.rex.packages.aarch64-darwin.rex];
-
+{
   programs.helix.settings.theme = "qt_creator_dark";
 
   # nixd completes pkgs; the host flake supplies the nix-darwin options source

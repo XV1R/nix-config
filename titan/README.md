@@ -35,13 +35,9 @@ ssh -p 2222 root@titan.taildcacd.ts.net 'systemctl is-active hermes-agent'
 
 ## Connect with Rex
 
-The Mac's nix-darwin profile installs the Rex CLI. For the GUI, [download Rex
-for macOS](https://www.superlogical.com/rex/docs/installation) separately:
-join the beta if needed, then sign in with Discord and install Rex Beta.app.
-Connect the Mac to the same tailnet as the Linux hosts.
+Rex on the work Mac is managed separately.
 
-In the Mac app, use **Add Remote Host…** for each host you want. The same
-addresses work with the CLI on Mac or Linux:
+From a Rex client on the same tailnet, use these addresses:
 
 | Machine | Rex address |
 | --- | --- |
@@ -52,7 +48,7 @@ addresses work with the CLI on Mac or Linux:
 For example, run `rex -S https://agent.taildcacd.ts.net:7297 ls` to list the
 guest's sessions. Open a terminal on the guest and run `hermes` to try a prompt.
 To verify reconnect, run `echo rex-reconnect-check; sleep 120; date` in a
-remote terminal, quit the Mac app without closing that terminal, then reopen
-the app and reconnect to the same session. Confirm the marker is still in the
+remote terminal, disconnect the client without closing that terminal, then
+reconnect to the same session. Confirm the marker is still in the
 scrollback and the command completes in the original pane. This checks a
 client disconnect, not survival after a Rex server restart or host reboot.
