@@ -39,7 +39,7 @@
   microvm = {
     hypervisor = "qemu";
     vcpu = 2;
-    mem = 2048;
+    mem = 3072;
 
     # User-mode networking: outbound-only NAT (the agent reaches the
     # internet; the tailnet reaches it through tailscaled, DERP-relayed).
