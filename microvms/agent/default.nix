@@ -82,6 +82,7 @@
         proto = "virtiofs";
         source = "/nix/store";
         mountPoint = "/nix/.ro-store";
+        readOnly = true;
       }
       {
         # Root-only host directory, shared read-only. uid 0 stays uid 0
@@ -95,6 +96,10 @@
       }
     ];
   };
+
+  # Hermes configures its state during NixOS activation, before stage-2 mounts.
+  fileSystems."/var/lib/hermes".neededForBoot = true;
+  fileSystems."/run/microvm-secrets".neededForBoot = true;
 
   # Hermes: the persistent agent. GLM via the z.ai provider — Hermes
   # auto-detects which z.ai endpoint (global / China / coding plan)
