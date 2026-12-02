@@ -121,10 +121,14 @@ in {
     specialArgs = {inherit inputs;};
     modules = [
       ./titan/configuration.nix
+      ./vars.nix
       # Appended features (system-level):
       ./modules/tailscale.nix
       inputs.rex.nixosModules.default
       ./modules/rex.nix
+      # The agent MicroVM (see microvms/titan.nix).
+      inputs.microvm.nixosModules.host
+      ./microvms/titan.nix
       inputs.home-manager.nixosModules.home-manager
       {
         # Server baseline: base home.nix only — no walker, gnome,

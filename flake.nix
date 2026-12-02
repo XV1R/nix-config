@@ -79,6 +79,11 @@
     # (hosts.nix swaps in our binary-cached nixpkgs CLI via the overlay).
     deploy-rs.url = "github:serokell/deploy-rs";
 
+    # The personal agent on the agent MicroVM (see microvms/agent/).
+    # Keeps its own nixpkgs pin for the uv2nix toolchain; its NixOS
+    # module brings its own package.
+    hermes.url = "github:NousResearch/hermes-agent";
+
     flake-parts.url = "github:hercules-ci/flake-parts";
   };
 
