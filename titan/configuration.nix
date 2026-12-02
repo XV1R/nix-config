@@ -49,6 +49,14 @@
   # 26.05 renamed logind's lidSwitch* options into settings.Login.*.
   services.logind.settings.Login.HandleLidSwitch = "ignore";
   services.logind.settings.Login.HandleLidSwitchExternalPower = "ignore";
+  # A server must never sleep: KDE's power management suspends idle
+  # laptops, and lid handling above does not cover that. Mask the sleep
+  # targets entirely so nothing — DE, idle timer, or otherwise — can put
+  # titan to sleep; suspend calls from the desktop simply fail.
+  systemd.targets.sleep.enable = false;
+  systemd.targets.suspend.enable = false;
+  systemd.targets.hibernate.enable = false;
+  systemd.targets.hybrid-sleep.enable = false;
   # Passive thermal management for a headless machine with no desktop
   # power daemon, plus SSD trim and zram instead of a swap partition.
   services.thermald.enable = true;
