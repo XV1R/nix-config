@@ -1,0 +1,21 @@
+# SOPS recipient keys (age format, derived from SSH ed25519 keys via ssh-to-age).
+#
+# Before deploying secrets to titan:
+# 1. Fetch titan's host age key:
+#      ssh-keyscan -t ed25519 titan.taildcacd.ts.net | ssh-to-age
+# 2. Uncomment & replace the placeholder &titan key and *titan recipient below.
+# 3. Re-encrypt and set the real GLM key:
+#      sops updatekeys secrets/titan.yaml
+#      sops secrets/titan.yaml
+keys:
+  # xavier@saturn (from vars.nix loginKey)
+  - &saturn age1q3msgvyx302wz5qz3sughw32jrtt6r7g95t8ldyfz5v0c5d99ajq0zfxgq
+  # PLACEHOLDER: replace with titan's host age key from step 1, then uncomment both lines:
+  # - &titan age1REPLACE_WITH_TITAN_HOST_AGE_KEY
+
+creation_rules:
+  - path_regex: ^secrets/titan\.yaml$
+    key_groups:
+      - age:
+          - *saturn
+          # - *titan

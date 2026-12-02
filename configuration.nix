@@ -151,6 +151,9 @@
     alejandra
     ripgrep
     ethtool
+    sops
+    age
+    ssh-to-age
   ];
 
   # Some programs need SUID wrappers, can be configured further or are
