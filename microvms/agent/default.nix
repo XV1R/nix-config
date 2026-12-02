@@ -22,6 +22,7 @@
 {
   config,
   inputs,
+  lib,
   pkgs,
   ...
 }: {
@@ -100,6 +101,20 @@
   # Hermes configures its state during NixOS activation, before stage-2 mounts.
   fileSystems."/var/lib/hermes".neededForBoot = true;
   fileSystems."/run/microvm-secrets".neededForBoot = true;
+
+  # Block symlink traversal by the root activation script, not by Hermes at runtime.
+  system.activationScripts."hermes-agent-setup".text = lib.mkMerge [
+    (lib.mkBefore ''
+      ${lib.getExe' pkgs.util-linux "unshare"} --mount --propagation private \
+        ${lib.getExe pkgs.bash} -ec '
+          mount -o remount,bind,nosymfollow -- "$1"
+          exec ${lib.getExe pkgs.bash} -e
+        ' _ ${lib.escapeShellArg config.services.hermes-agent.stateDir} <<'HERMES_AGENT_SETUP'
+    '')
+    (lib.mkAfter ''
+      HERMES_AGENT_SETUP
+    '')
+  ];
 
   # Hermes: the persistent agent. GLM via the z.ai provider — Hermes
   # auto-detects which z.ai endpoint (global / China / coding plan)
