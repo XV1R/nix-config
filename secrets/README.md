@@ -17,10 +17,10 @@ activation using `titan`'s SSH host key (`/etc/ssh/ssh_host_ed25519_key`).
    chmod 600 ~/.config/sops/age/keys.txt
    ```
 
-2. Fetch `titan`'s host `age` public key:
+2. Fetch `titan`'s host `age` public key over an authenticated SSH session:
 
    ```sh
-   ssh-keyscan -t ed25519 titan.taildcacd.ts.net | nix run nixpkgs#ssh-to-age
+   ssh root@titan.taildcacd.ts.net 'cat /etc/ssh/ssh_host_ed25519_key.pub' | nix run nixpkgs#ssh-to-age
    ```
 
 3. Paste the `age1...` output into `.sops.yaml` (replacing the `&titan`
