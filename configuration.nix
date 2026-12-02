@@ -103,6 +103,11 @@
     packages = with pkgs; [
       #  thunderbird
     ];
+    # saturn's login key — the same one titan and the agent VM trust
+    # (see titan/configuration.nix).
+    openssh.authorizedKeys.keys = [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMkIT98PkNRMQNRrkhlER5GZGmcdJGPoACj4BGEBFJjp xavier@saturn"
+    ];
   };
 
   # Install firefox.
@@ -158,8 +163,12 @@
 
   # List services that you want to enable:
 
-  # Enable the OpenSSH daemon.
-  # services.openssh.enable = true;
+  # OpenSSH: saturn used to be the only machine in the fleet that was
+  # ssh-unreachable (inbound access only via Tailscale Serve). Enabled as
+  # part of the fleet: key-based admin, and titan's nixos-rebuild
+  # --target-host fallback. Password login stays on only for the titan
+  # adoption window; harden to key-only at the cutover commit.
+  services.openssh.enable = true;
 
   # Open ports in the firewall.
   # networking.firewall.allowedTCPPorts = [ ... ];
