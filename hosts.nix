@@ -122,6 +122,8 @@ in {
     modules = [
       ./titan/configuration.nix
       ./vars.nix
+      inputs.sops-nix.nixosModules.sops
+      ./titan/secrets.nix
       # Appended features (system-level):
       ./modules/tailscale.nix
       inputs.rex.nixosModules.default

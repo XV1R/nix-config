@@ -20,10 +20,9 @@
     };
   };
 
-  # Secrets for the guest (hermes-env; the tailscale enrollment uses the
-  # URL flow over the 2222 port forward instead of an auth key). The
-  # files are written by hand as one-time state; the directory is
-  # declared so the read-only share always has its source.
+  # Secrets directory shared read-only into the agent guest. Populated as a
+  # regular file by titan/secrets.nix (sops-nix + microvm-agent-secrets);
+  # declared here so the virtiofs share always has its source directory.
   systemd.tmpfiles.rules = [
     "d /var/lib/microvm-secrets 0700 root root - -"
   ];

@@ -79,6 +79,12 @@
     # (hosts.nix swaps in our binary-cached nixpkgs CLI via the overlay).
     deploy-rs.url = "github:serokell/deploy-rs";
 
+    # Declarative secrets encrypted in git with age (used on titan).
+    sops-nix = {
+      url = "github:Mic92/sops-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # The personal agent on the agent MicroVM (see microvms/agent/).
     # Keeps its own nixpkgs pin for the uv2nix toolchain; its NixOS
     # module brings its own package.
@@ -109,6 +115,13 @@
             deploy = {
               type = "app";
               program = "${pkgs.deploy-rs}/bin/deploy";
+            };
+          };
+
+          # Tools for editing sops-nix secrets before rebuilding saturn.
+          devShells = pkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
+            default = pkgs.mkShellNoCC {
+              packages = with pkgs; [sops age ssh-to-age];
             };
           };
 
