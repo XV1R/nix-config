@@ -79,10 +79,13 @@ in {
       ./configuration.nix
       # Appended features (system-level):
       ./modules/steam.nix
+      ./modules/epic-games.nix
       ./modules/tailscale.nix
       inputs.rex.nixosModules.default
       ./modules/rex.nix
       ./modules/miniflux.nix
+      inputs.sops-nix.nixosModules.sops
+      ./saturn/secrets.nix
       inputs.microvm.nixosModules.host
       ./microvms/host.nix
       inputs.home-manager.nixosModules.home-manager
@@ -101,6 +104,8 @@ in {
           ./modules/prismlauncher.nix
           ./modules/ghostty.nix
           ./modules/deadlock-mod-manager.nix
+          ./modules/devin-cli.nix
+          ./modules/hermes-client.nix
         ];
         nixpkgs.overlays = [haxOverlay];
         # Bare `nixpkgs#` references (incl. comma) resolve to the exact

@@ -22,10 +22,40 @@
 {
   config,
   inputs,
-  lib,
   pkgs,
   ...
-}: {
+}: let
+  inherit (config.services.hermes-agent) group stateDir user;
+
+  skillsDir = ./skills;
+
+  # Hermes' managed scope is separate from its coarse package-manager write
+  # lock: these root-owned files pin only policy keys while leaving the rest
+  # of the agent's persistent config runtime-mutable. HERMES_MANAGED=false is
+  # upstream's explicit opt-out from the write lock. The agent runs as the
+  # unprivileged hermes user, so it cannot edit this /etc layer.
+  managedHermesConfig = (pkgs.formats.yaml {}).generate "hermes-managed-config.yaml" {
+    skills.external_dirs = ["${skillsDir}"];
+    delegation = {
+      max_iterations = 250;
+      max_concurrent_children = 4;
+      max_spawn_depth = 1;
+      subagent_auto_approve = false;
+    };
+    approvals.deny = [
+      "*nixos-rebuild*switch*"
+      "*#deploy*"
+      "*deploy-rs*"
+      "*gh pr merge*"
+      "*gh release*"
+      "git push*"
+    ];
+    # Clients use the MagicDNS name even though the service binds the
+    # tailscale0 address; declaring it lets that Host header through and
+    # keeps the non-loopback authentication gate enabled.
+    dashboard.public_url = "http://agent.taildcacd.ts.net:9119";
+  };
+in {
   imports = [
     ../../vars.nix
     ../../modules/tailscale.nix
@@ -39,8 +69,8 @@
 
   microvm = {
     hypervisor = "qemu";
-    vcpu = 2;
-    mem = 3072;
+    vcpu = 4;
+    mem = 6144;
 
     # User-mode networking: outbound-only NAT (the agent reaches the
     # internet; the tailnet reaches it through tailscaled, DERP-relayed).
@@ -87,7 +117,7 @@
       }
       {
         # Root-only host directory, shared read-only. uid 0 stays uid 0
-        # under virtiofs, so only the activation script (root) reads it;
+        # under virtiofs, so only root-owned host service paths read it;
         # neither xavier nor the agent can.
         tag = "secrets";
         proto = "virtiofs";
@@ -102,41 +132,94 @@
   fileSystems."/var/lib/hermes".neededForBoot = true;
   fileSystems."/run/microvm-secrets".neededForBoot = true;
 
-  # Block symlink traversal by the root activation script, not by Hermes at runtime.
-  system.activationScripts."hermes-agent-setup".text = lib.mkMerge [
-    (lib.mkBefore ''
-      ${lib.getExe' pkgs.util-linux "unshare"} --mount --propagation private \
-        ${lib.getExe pkgs.bash} -ec '
-          mount -o remount,bind,nosymfollow -- "$1"
-          exec ${lib.getExe pkgs.bash} -e
-        ' _ ${lib.escapeShellArg config.services.hermes-agent.stateDir} <<'HERMES_AGENT_SETUP'
-    '')
-    (lib.mkAfter ''
-      HERMES_AGENT_SETUP
-    '')
-  ];
+  environment.etc = {
+    "hermes/config.yaml".source = managedHermesConfig;
+    "hermes/.env".text = ''
+      HERMES_MANAGED=false
+    '';
+  };
 
-  # Hermes: the persistent agent. GLM via the z.ai provider — Hermes
-  # auto-detects which z.ai endpoint (global / China / coding plan)
-  # accepts the key. The key itself never enters the Nix store: it is
-  # read from the secrets share at activation and written to
-  # $HERMES_HOME/.env (on the state volume). Discord joins later by
-  # adding DISCORD_BOT_TOKEN to the same file and restarting.
+  # Hermes: the persistent agent. DeepSeek V4.1 Flash through OpenRouter.
+  # The key itself never enters the Nix store: it is read from the
+  # secrets share at activation and written to $HERMES_HOME/.env (on the
+  # state volume). DISCORD_BOT_TOKEN reaches
+  # the guest through the same secrets share; Discord behavior is tuned
+  # in settings (or live in the persistent config.yaml for keys Nix
+  # does not own).
   services.hermes-agent = {
     enable = true;
     # "Always running": restart on any exit, boot with the VM.
     restart = "always";
     environmentFiles = ["/run/microvm-secrets/hermes-env"];
+    # xavier's Discord user ID — the gateway fails closed without an
+    # allowlist. Not a secret, but it does land in the world-readable
+    # Nix store, so keep it to bare numeric IDs.
+    environment.DISCORD_ALLOWED_USERS = "189427906366275584";
     # hermes CLI on PATH with HERMES_HOME shared with the service, so
     # `rex -S agent` TUI sessions and the gateway share state.
     addToSystemPackages = true;
+    extraPackages = with pkgs; [
+      chromium
+      gh
+      python3
+      uv
+    ];
+
+    # Todoist is a pinned baseline integration. Runtime-added MCP servers live
+    # in the persistent config.yaml and survive rebuilds; this Nix-owned entry
+    # is reasserted at activation so the OAuth registration cannot be lost.
+    mcpServers.todoist = {
+      url = "https://ai.todoist.net/mcp";
+      auth = "oauth";
+    };
+
+    # Mutable-first baseline. Safety keys that must not be rewritten by the
+    # agent live in the root-owned /etc/hermes managed scope above instead.
     settings = {
       model = {
-        provider = "zai";
-        default = "glm-5.3";
+        provider = "openrouter";
+        default = "deepseek/deepseek-v4.1-flash-1214";
       };
     };
+
+    # Hermes Desktop/backend API for clients on the tailnet. "serve" exposes
+    # the API sockets without also exposing the browser admin dashboard. The
+    # deployment token is required because tailnet addresses count as public
+    # to Hermes' DNS-rebinding/auth boundary.
+    backend = {
+      mode = "serve";
+      waitFor = "interface";
+      interfaceName = "tailscale0";
+      port = 9119;
+      sessionTokenFile = "${config.services.hermes-agent.stateDir}/.secrets/backend-token";
+    };
   };
+
+  # The virtiofs secret is root-only inside the guest, while the backend runs
+  # as the unprivileged hermes user. Copy it into the state volume as root
+  # before the backend starts; the VM restarts when the host-side secret changes.
+  systemd.services.hermes-backend-token = {
+    description = "Install Hermes backend session token for the unprivileged service";
+    before = ["hermes-backend.service"];
+    requiredBy = ["hermes-backend.service"];
+    path = [pkgs.coreutils];
+    serviceConfig.Type = "oneshot";
+    script = ''
+      set -euo pipefail
+      install -d -m 0700 \
+        -o ${config.services.hermes-agent.user} \
+        -g ${config.services.hermes-agent.group} \
+        ${config.services.hermes-agent.stateDir}/.secrets
+      install -m 0400 \
+        -o ${config.services.hermes-agent.user} \
+        -g ${config.services.hermes-agent.group} \
+        /run/microvm-secrets/hermes-dashboard-token \
+        ${config.services.hermes-agent.stateDir}/.secrets/backend-token
+    '';
+  };
+
+  # The backend binds only tailscale0's address; open its port there alone.
+  networking.firewall.interfaces.tailscale0.allowedTCPPorts = [9119];
 
   # Emergency and enrollment SSH (see forwardPorts above). Key-only.
   services.openssh = {

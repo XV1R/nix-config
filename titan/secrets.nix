@@ -1,37 +1,92 @@
-# SOPS secrets for titan. Decrypts secrets/titan.yaml using titan's SSH
-# host key (converted to age internally by sops-nix) and materializes
-# /var/lib/microvm-secrets/hermes-env as a regular file for the agent VM.
+# SOPS secrets for titan. Decrypts secrets/titan.yaml using titan's
+# post-quantum age identity (provisioned outside the Nix store) and
+# materializes regular files under /var/lib/microvm-secrets for the agent VM.
 {
   config,
+  lib,
   pkgs,
   ...
-}: {
+}: let
+  # Key names remain visible in encrypted sops YAML even though values do not.
+  # Detecting optional keys keeps titan deployable before those PATs exist.
+  hasDevinApiKey = lib.hasInfix "devin_api_key:" (builtins.readFile ../secrets/titan.yaml);
+  hasYnabPat = lib.hasInfix "ynab_pat:" (builtins.readFile ../secrets/titan.yaml);
+in {
   sops = {
     defaultSopsFile = ../secrets/titan.yaml;
-    age.sshKeyPaths = ["/etc/ssh/ssh_host_ed25519_key"];
+    age = {
+      keyFile = "/var/lib/sops-nix/age_key";
+      sshKeyPaths = [];
+    };
 
-    secrets.glm_api_key = {};
+    secrets =
+      {
+        openrouter_api_key = {};
+        discord_bot_token = {};
+        hermes_dashboard_token = {
+          sopsFile = ../secrets/hermes-dashboard.yaml;
+          key = "dashboard_token";
+        };
+      }
+      // lib.optionalAttrs hasDevinApiKey {
+        devin_api_key = {};
+      }
+      // lib.optionalAttrs hasYnabPat {
+        ynab_pat = {};
+      };
 
-    # Rendered as an env file on the host; future keys (e.g. DISCORD_BOT_TOKEN)
-    # join the same template.
+    # Rendered as env/config files on the host; future keys join hermes-env.
     templates."hermes-env" = {
       owner = "root";
       group = "root";
       mode = "0400";
+      content =
+        ''
+          OPENROUTER_API_KEY=${config.sops.placeholder.openrouter_api_key}
+          DISCORD_BOT_TOKEN=${config.sops.placeholder.discord_bot_token}
+        ''
+        + (
+          if hasDevinApiKey
+          then ''
+            DEVIN_API_KEY=${config.sops.placeholder.devin_api_key}
+          ''
+          else ""
+        )
+        + (
+          if hasYnabPat
+          then ''
+            YNAB_PAT=${config.sops.placeholder.ynab_pat}
+          ''
+          else ""
+        );
+      restartUnits = ["microvm-agent-secrets.service"];
+    };
+
+    templates."hermes-dashboard-token" = {
+      owner = "root";
+      group = "root";
+      mode = "0400";
       content = ''
-        GLM_API_KEY=${config.sops.placeholder.glm_api_key}
+        ${config.sops.placeholder.hermes_dashboard_token}
       '';
       restartUnits = ["microvm-agent-secrets.service"];
     };
   };
 
-  # Copy the rendered template into /var/lib/microvm-secrets/hermes-env as a
-  # regular file instead of sharing /run/secrets over virtiofs: sops-nix
-  # symlinks templates into /run/secrets.d/<gen>/ (dangling inside the guest)
-  # and rotates generations on switch (which empties running virtiofs mounts,
-  # microvm.nix#239). Only restarts the VM when the file content actually changes.
+  # The post-quantum identity is secret key material, so it is provisioned
+  # outside the Nix store. Keep its directory and permissions tight.
+  systemd.tmpfiles.rules = [
+    "d /var/lib/sops-nix 0700 root root - -"
+    "z /var/lib/sops-nix/age_key 0400 root root - -"
+  ];
+
+  # Copy the rendered templates into /var/lib/microvm-secrets as regular
+  # files instead of sharing /run/secrets over virtiofs: sops-nix symlinks
+  # templates into /run/secrets.d/<gen>/ (dangling inside the guest) and
+  # rotates generations on switch (which empties running virtiofs mounts,
+  # microvm.nix#239). Only restarts the VM when a file content actually changes.
   systemd.services.microvm-agent-secrets = {
-    description = "Sync sops-nix hermes-env into the agent microVM secrets share";
+    description = "Sync sops-nix agent secrets into the microVM secrets share";
     before = ["microvm@agent.service"];
     requiredBy = ["microvm@agent.service"];
     wantedBy = ["multi-user.target"];
@@ -39,19 +94,26 @@
     serviceConfig.Type = "oneshot";
     script = ''
       set -euo pipefail
-      src=${config.sops.templates."hermes-env".path}
-      dst=/var/lib/microvm-secrets/hermes-env
-      install -d -m 0700 -o root -g root /var/lib/microvm-secrets
-      if [ ! -e "$dst" ] || ! cmp -s "$src" "$dst"; then
-        tmp=$(mktemp /var/lib/microvm-secrets/.hermes-env.XXXXXX)
-        trap 'rm -f "$tmp"' EXIT
-        chmod 0400 "$tmp"
-        cat "$src" > "$tmp"
-        mv -f "$tmp" "$dst"
-        trap - EXIT
-        if systemctl is-active --quiet microvm@agent.service; then
-          systemctl restart --no-block microvm@agent.service
+      changed=0
+
+      sync_one() {
+        src=$1
+        dst=$2
+        if [ ! -e "$dst" ] || ! cmp -s "$src" "$dst"; then
+          tmp=$(mktemp /var/lib/microvm-secrets/.sync.XXXXXX)
+          chmod 0400 "$tmp"
+          cat "$src" > "$tmp"
+          mv -f "$tmp" "$dst"
+          changed=1
         fi
+      }
+
+      install -d -m 0700 -o root -g root /var/lib/microvm-secrets
+      sync_one ${config.sops.templates."hermes-env".path} /var/lib/microvm-secrets/hermes-env
+      sync_one ${config.sops.templates."hermes-dashboard-token".path} /var/lib/microvm-secrets/hermes-dashboard-token
+
+      if [ "$changed" = 1 ] && systemctl is-active --quiet microvm@agent.service; then
+        systemctl restart --no-block microvm@agent.service
       fi
     '';
   };

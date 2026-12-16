@@ -21,7 +21,7 @@
     # Fails closed: a principal that doesn't match the real login admits
     # nobody. Confirm the login with
     #   tailscale status --json | jq -r '.User[] | .LoginName'
-    accounts.xavier.principals = ["tailscale:XV1R@github"];
+    accounts.xavier.principals = ["tailscale:xavytron@gmail.com"];
     tailscaleServe.enable = true;
   };
 
