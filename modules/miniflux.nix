@@ -32,7 +32,7 @@ in {
   # rex-tailscale-serve unit does for 7297.
   systemd.services.miniflux-tailscale-serve = {
     description = "Miniflux Tailscale Serve";
-    after = ["tailscaled.service" "miniflux.service"];
+    after = ["tailscaled.service" "miniflux.service" "rex-tailscale-serve.service"];
     requires = ["tailscaled.service" "miniflux.service"];
     wantedBy = ["multi-user.target"];
     serviceConfig = {

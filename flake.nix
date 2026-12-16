@@ -65,7 +65,7 @@
     nix-minecraft.inputs.nixpkgs.follows = "nixpkgs";
 
     # Deadlock mod manager (GUI app only — mod selection is runtime state)
-    deadlock-mod-manager.url = "github:deadlock-mod-manager/deadlock-mod-manager";
+    deadlock-mod-manager.url = "github:deadlock-mod-manager/deadlock-mod-manager/b8d75988f37b8a455ab822962dd35799e6fbdd04";
 
     # Rex multiplexer server (prebuilt, proprietary). Preview channel: there is
     # no stable release yet. The lock pins the exact release;

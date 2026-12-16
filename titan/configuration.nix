@@ -1,9 +1,8 @@
 # titan — the ThinkPad T490s, repurposed as a tailnet server.
 # A sibling of saturn: same tailnet (modules/tailscale.nix, appended in
 # hosts.nix), same Rex login server (modules/rex.nix), same base Home
-# Manager setup (home.nix). A KDE Plasma console is kept for local
-# administration (see the desktop section below) — drop it to go headless
-# whenever titan has proven itself.
+# Manager setup (home.nix). Titan normally runs headless; an optional KDE
+# console desktop lives in modules/console-desktop.nix for local recovery.
 # Deployed from saturn over the tailnet with deploy-rs (flake.deploy in
 # hosts.nix); magic rollback reverts a switch that breaks SSH or boot:
 #   nix run ~/config#deploy -- ~/config#titan
@@ -17,6 +16,7 @@
   imports = [
     # Replaced by the real hardware scan on install day.
     ./hardware-configuration.nix
+    ../modules/console-desktop.nix
   ];
 
   # UEFI boot, like saturn.
@@ -49,10 +49,14 @@
   # 26.05 renamed logind's lidSwitch* options into settings.Login.*.
   services.logind.settings.Login.HandleLidSwitch = "ignore";
   services.logind.settings.Login.HandleLidSwitchExternalPower = "ignore";
-  # A server must never sleep: KDE's power management suspends idle
-  # laptops, and lid handling above does not cover that. Mask the sleep
-  # targets entirely so nothing — DE, idle timer, or otherwise — can put
-  # titan to sleep; suspend calls from the desktop simply fail.
+  services.logind.settings.Login.HandleLidSwitchDocked = "ignore";
+  services.logind.settings.Login.HandlePowerKey = "ignore";
+  services.logind.settings.Login.HandleSuspendKey = "ignore";
+  services.logind.settings.Login.HandleHibernateKey = "ignore";
+  services.logind.settings.Login.IdleAction = "ignore";
+  # A server must never sleep. Mask the sleep targets entirely so a
+  # desktop power daemon, idle timer, or accidental key press cannot put
+  # titan to sleep; suspend calls simply fail.
   systemd.targets.sleep.enable = false;
   systemd.targets.suspend.enable = false;
   systemd.targets.hibernate.enable = false;
@@ -63,29 +67,10 @@
   services.fstrim.enable = true;
   zramSwap.enable = true;
 
-  # Local console desktop, kept from the installer's setup: handy for
-  # at-the-laptop administration (a browser for auth URLs, a terminal,
-  # journalctl). Costs ~1G of RAM idle on a 16G box that mostly runs
-  # with the lid closed; delete this block to go headless later.
-  services.xserver.enable = true;
-  services.displayManager.sddm.enable = true;
-  services.desktopManager.plasma6.enable = true;
-  services.xserver.xkb = {
-    layout = "us";
-    variant = "";
-  };
-  # Sound for the desktop session.
-  services.pulseaudio.enable = false;
-  security.rtkit.enable = true;
-  services.pipewire = {
-    enable = true;
-    alsa.enable = true;
-    alsa.support32Bit = true;
-    pulse.enable = true;
-  };
-  # A browser on the console is surprisingly useful (tailscale auth,
-  # admin pages). Kate was the installer's pick; kept.
-  programs.firefox.enable = true;
+  # Normally headless. The optional console desktop stays available as a
+  # module for installation/recovery or browser-based sign-in flows; enable
+  # it temporarily with `consoleDesktop.enable = true`, then deploy.
+  consoleDesktop.enable = false;
 
   time.timeZone = "America/New_York";
   i18n.defaultLocale = "en_US.UTF-8";
@@ -104,11 +89,8 @@
   users.users.xavier = {
     isNormalUser = true;
     description = "xavier";
-    # networkmanager: the Plasma network applet manages Wi-Fi locally.
+    # networkmanager: manage Wi-Fi locally when the console is needed.
     extraGroups = ["wheel" "networkmanager"];
-    packages = with pkgs; [
-      kdePackages.kate
-    ];
     initialPassword = "titan-first-boot";
     openssh.authorizedKeys.keys = [config.var.loginKey];
   };
