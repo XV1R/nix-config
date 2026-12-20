@@ -133,6 +133,8 @@ in {
       ./modules/tailscale.nix
       inputs.rex.nixosModules.default
       ./modules/rex.nix
+      ./modules/miniflux.nix
+      ./titan/miniflux.nix
       # The agent MicroVM (see microvms/titan.nix).
       inputs.microvm.nixosModules.host
       ./microvms/titan.nix

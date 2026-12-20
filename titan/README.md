@@ -26,6 +26,16 @@ enrollment, run:
 ssh -p 2222 root@titan.taildcacd.ts.net 'systemctl is-active hermes-agent'
 ```
 
+## Miniflux
+
+Titan can host the tailnet-only Miniflux reader at
+`https://titan.taildcacd.ts.net`. The service stays disabled until
+`miniflux_admin_password` exists in `../secrets/titan.yaml`; add it with
+`nix develop --command sops secrets/titan.yaml`, commit the encrypted file,
+and deploy Titan. On first start Miniflux creates the `xavier` admin account
+from that bootstrap password. Later password changes happen in Miniflux and
+live in its PostgreSQL database, not in sops.
+
 ## Power and local console
 
 Titan normally runs headless. Suspend/hibernate targets are masked, and lid,

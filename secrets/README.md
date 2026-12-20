@@ -6,7 +6,8 @@ Encrypted files:
   the Discord bot token are rendered into `hermes-env` for the agent MicroVM.
   If present, optional `devin_api_key` is also rendered there for Devin Cloud
   coding handoffs, and optional `ynab_pat` is rendered as `YNAB_PAT` for
-  YNAB API access.
+  YNAB API access. Optional `miniflux_admin_password` enables Titan's Miniflux
+  service and bootstraps its initial `xavier` admin account.
 - `secrets/hermes-dashboard.yaml` contains `dashboard_token`, the shared bearer
   token for the Hermes backend on the agent MicroVM. Titan decrypts it for the
   backend; Saturn decrypts the same file for the Hermes Desktop client.
