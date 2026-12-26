@@ -47,6 +47,24 @@ class BridgeClientTest {
     }
 
     @Test
+    fun reconcileSendsCompleteSnapshotIdsWithoutRepeatingUpserts() {
+        server.enqueue(MockResponse().setBody("""{"upserted":0,"deleted":2}"""))
+        val since = "2026-06-01T00:00:00Z"
+        val ids = linkedSetOf("page-one", "page-two")
+        val client = BridgeClient(server.url("/"))
+        assertEquals(SyncResult(0, 2), client.reconcile("pixel", since, ids))
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/v1/health/sync", request.path)
+        val body = JSONObject(request.body.readUtf8())
+        assertEquals(since, body.getString("reconcile_since"))
+        assertEquals("page-one", body.getJSONArray("reconcile_ids").getString(0))
+        assertEquals("page-two", body.getJSONArray("reconcile_ids").getString(1))
+        assertEquals(0, body.getJSONArray("upserts").length())
+        assertEquals(0, body.getJSONArray("deletions").length())
+    }
+
+    @Test
     fun parsesPendingRemindersIncludingEmptyAndNullBody() {
         val client = BridgeClient(server.url("/"))
         server.enqueue(MockResponse().setBody("[]"))

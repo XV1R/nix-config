@@ -35,7 +35,7 @@ internal class HealthConnectSyncer(
                 // Capture changes during the snapshot as well as changes after it.
                 token = health.getChangesToken(ChangesTokenRequest(HealthRecords.types))
                 total += backfill(deviceId)
-                uploaded = uploaded || total.upserted > 0
+                uploaded = true
                 settings.checkpoint(destination, token)
             }
             val page = health.getChanges(token)
@@ -64,24 +64,31 @@ internal class HealthConnectSyncer(
 
     private suspend fun backfill(deviceId: String): SyncResult {
         val end = Instant.now()
-        val window = TimeRangeFilter.between(end.minus(Duration.ofDays(7)), end)
+        val start = end.minus(Duration.ofDays(7))
+        val window = TimeRangeFilter.between(start, end)
+        val seenIds = mutableSetOf<String>()
         var total = SyncResult(0, 0)
         for (type in HealthRecords.types) {
-            total += readType(deviceId, type, window)
+            total += readType(deviceId, type, window, seenIds)
         }
-        return total
+        currentCoroutineContext().ensureActive()
+        settings.changesToken(destination)
+        return total + bridge.reconcile(deviceId, start.toString(), seenIds)
     }
 
     private suspend fun <T : Record> readType(
         deviceId: String,
         type: KClass<T>,
         window: TimeRangeFilter,
+        seenIds: MutableSet<String>,
     ): SyncResult {
         var pageToken: String? = null
         var total = SyncResult(0, 0)
         do {
             val page = health.readRecords(ReadRecordsRequest(type, window, pageSize = 100, pageToken = pageToken))
-            total += push(deviceId, page.records.associate { it.metadata.id to HealthRecords.serialize(it) })
+            val records = page.records.associate { it.metadata.id to HealthRecords.serialize(it) }
+            total += push(deviceId, records)
+            seenIds.addAll(records.keys)
             pageToken = page.pageToken
         } while (pageToken != null)
         return total

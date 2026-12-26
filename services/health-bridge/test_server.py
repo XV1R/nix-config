@@ -132,12 +132,39 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(result["daily"]["heart_rate"][stamp[:10]], {"bpm": 80})
 
+    def test_reconcile_backfill_keeps_seen_ids_and_soft_deletes_only_missing_recent_rows(self):
+        cutoff = "2026-01-01T00:00:00Z"
+        old = self.record("steps", {"count": 1}, record_id="old", when="2025-12-31T23:59:59Z")
+        missing = self.record("steps", {"count": 2}, record_id="missing", when=cutoff)
+        seen = self.record("steps", {"count": 3}, record_id="previous-page", when=cutoff)
+        included = self.record("steps", {"count": 4}, record_id="included", when=cutoff)
+        self.assertEqual(self.request("/v1/health/sync", {"upserts": [old, missing, seen]})[0], 200)
+
+        snapshot = {"reconcile_since": cutoff, "reconcile_ids": ["previous-page"], "upserts": [included]}
+        self.assertEqual(self.request("/v1/health/sync", snapshot), (200, {"upserted": 1, "deleted": 1}))
+        self.assertEqual(self.request("/v1/health/sync", snapshot), (200, {"upserted": 1, "deleted": 0}))
+        self.assertEqual(
+            {row["record_id"] for row in self.request("/v1/health/records")[1]},
+            {"old", "previous-page", "included"},
+        )
+        with server.closing(server.open_db(self.db_path)) as db:
+            self.assertEqual(db.execute("SELECT deleted FROM health_records WHERE record_id='missing'").fetchone()[0], 1)
+
+        self.assertEqual(
+            self.request("/v1/health/sync", {"reconcile_since": cutoff}),
+            (200, {"upserted": 0, "deleted": 2}),
+        )
+        self.assertEqual([row["record_id"] for row in self.request("/v1/health/records")[1]], ["old"])
+
     def test_invalid_batch_is_atomic(self):
         row = self.record("steps", {"count": 5})
         for body in (
             {"upserts": [row, {"record_id": "new"}]},
             {"upserts": [row], "deletions": [0]},
             {"upserts": None},
+            {"upserts": [row], "reconcile_since": "invalid"},
+            {"upserts": [row], "reconcile_ids": ["no-cutoff"]},
+            {"upserts": [row], "reconcile_since": server.now(), "reconcile_ids": [None]},
             b'{"upserts": [], "unknown": 1e999}',
             b"invalid json",
         ):

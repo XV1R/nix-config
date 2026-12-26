@@ -149,6 +149,15 @@ def sync(db, data):
         )
     if any(not isinstance(item, str) or not item.strip() for item in deletions):
         raise APIError(400, "deletions must contain nonempty record IDs")
+    reconcile_since = None
+    if "reconcile_since" in data:
+        reconcile_since = timestamp(data["reconcile_since"], "reconcile_since")
+    seen = data.get("reconcile_ids", [])
+    if "reconcile_ids" in data and (
+        reconcile_since is None or not isinstance(seen, list)
+        or any(not isinstance(item, str) or not item.strip() for item in seen)
+    ):
+        raise APIError(400, "reconcile_ids must contain nonempty record IDs and requires reconcile_since")
     with db:
         db.execute("BEGIN IMMEDIATE")
         received_at = now()
@@ -168,6 +177,18 @@ def sync(db, data):
             "UPDATE health_records SET deleted=1, updated_at=? WHERE record_id=? AND deleted=0",
             [(received_at, record_id) for record_id in dict.fromkeys(deletions)],
         ).rowcount
+        if reconcile_since is not None:
+            db.execute("CREATE TEMP TABLE IF NOT EXISTS reconcile_seen (record_id TEXT PRIMARY KEY)")
+            db.execute("DELETE FROM reconcile_seen")
+            db.executemany(
+                "INSERT OR IGNORE INTO reconcile_seen (record_id) VALUES (?)",
+                ((record_id,) for record_id in set(seen).union(records)),
+            )
+            deleted += db.execute(
+                """UPDATE health_records SET deleted=1, updated_at=?
+                WHERE deleted=0 AND start_time>=? AND record_id NOT IN (SELECT record_id FROM reconcile_seen)""",
+                (received_at, reconcile_since),
+            ).rowcount
         db.execute(
             "INSERT INTO sync_runs (received_at, upserted, deleted, device_id) VALUES (?, ?, ?, ?)",
             (received_at, len(records), deleted, device_id),

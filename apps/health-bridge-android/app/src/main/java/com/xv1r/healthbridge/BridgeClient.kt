@@ -32,11 +32,21 @@ internal class BridgeHttpException(val status: Int) : IOException("Bridge HTTP $
 }
 
 internal class BridgeClient(private val url: HttpUrl, private val token: String = "") {
-    fun sync(deviceId: String, upserts: List<JSONObject>, deletions: List<String>): SyncResult {
-        val data = JSONObject()
+    fun sync(deviceId: String, upserts: List<JSONObject>, deletions: List<String>): SyncResult =
+        sendSync(syncBody(deviceId, upserts, deletions))
+
+    fun reconcile(deviceId: String, since: String, seenIds: Set<String>): SyncResult =
+        sendSync(syncBody(deviceId, emptyList(), emptyList())
+            .put("reconcile_since", since)
+            .put("reconcile_ids", JSONArray(seenIds)))
+
+    private fun syncBody(deviceId: String, upserts: List<JSONObject>, deletions: List<String>): JSONObject =
+        JSONObject()
             .put("device_id", deviceId)
             .put("upserts", JSONArray(upserts))
             .put("deletions", JSONArray(deletions))
+
+    private fun sendSync(data: JSONObject): SyncResult {
         val response = JSONObject(request(endpoint("v1", "health", "sync").build(), data.toString().toRequestBody(JSON)))
         return SyncResult(response.getInt("upserted"), response.getInt("deleted"))
     }
