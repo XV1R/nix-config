@@ -28,6 +28,9 @@
   inherit (config.services.hermes-agent) group stateDir user;
 
   skillsDir = ./skills;
+  healthBridgeCli = pkgs.writeShellScriptBin "health-bridge-cli" ''
+    exec ${pkgs.python3}/bin/python3 ${../../services/health-bridge/cli.py} "$@"
+  '';
 
   # Hermes' managed scope is separate from its coarse package-manager write
   # lock: these root-owned files pin only policy keys while leaving the rest
@@ -161,6 +164,7 @@ in {
     extraPackages = with pkgs; [
       chromium
       gh
+      healthBridgeCli
       python3
       uv
     ];

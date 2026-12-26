@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hermes Health Bridge</string>
+    <string name="description">Sync Health Connect data and receive Hermes reminders over Tailscale.</string>
+    <string name="server_url">Server URL</string>
+    <string name="bearer_token">Bearer token (optional)</string>
+    <string name="sync_interval">Health sync interval</string>
+    <string name="save">Save</string>
+    <string name="grant_permissions">Grant Health Connect Permissions</string>
+    <string name="sync_now">Sync Now</string>
+    <string name="check_reminders">Check Reminders</string>
+    <string name="test_notification">Test Persistent Notification</string>
+    <string name="health_rationale">The bridge reads the Health Connect types you approve and sends them to the HTTPS server you configure. Background read permission lets it sync even when the app is closed. It never calls Oura or writes data to Health Connect. You can revoke permissions in Health Connect.</string>
+    <string-array name="sync_intervals">
+        <item>30 minutes</item>
+        <item>60 minutes</item>
+        <item>2 hours</item>
+        <item>4 hours</item>
+    </string-array>
+</resources>
