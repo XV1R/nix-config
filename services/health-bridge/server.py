@@ -6,7 +6,7 @@ import re
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
-from email.base64mime import header_encode
+from email.header import Header
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import URLError
 from urllib.parse import parse_qs, quote, urlsplit
@@ -382,9 +382,10 @@ def send_notification(server, reminder, snooze):
         actions.append(spec)
     topic_url = f"{server.ntfy_url}/{quote(server.ntfy_topic, safe='')}"
     title = reminder["title"]
+    header_title = title.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
     headers = {
         "Content-Type": "text/plain; charset=utf-8",
-        "X-Title": header_encode(title.encode(), "UTF-8"),
+        "X-Title": Header(header_title, "utf-8").encode(linesep=" "),
         "X-Priority": str(PRIORITIES[reminder["priority"]]),
         "X-Actions": "; ".join(actions),
     }

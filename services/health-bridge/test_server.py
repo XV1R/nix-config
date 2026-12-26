@@ -6,6 +6,7 @@ import tempfile
 import threading
 import unittest
 from datetime import datetime, timedelta, timezone
+from email.header import decode_header, make_header
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -238,6 +239,21 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(self.request(path + "?minutes=120", method="POST", headers=signature)[0], 401)
         self.assertEqual(self.request("/v1/health/records", headers=signature)[0], 401)
         self.assertEqual(self.request(path + "?minutes=30", method="POST", headers=signature)[0], 200)
+
+    def test_notification_keeps_long_unicode_title_on_one_header_line(self):
+        self.start_server(ntfy_url="http://localhost:8788", ntfy_topic="hermes-reminders")
+        long_title = "長いタイトル🔔" * 25
+        title = f"{long_title}\r\nNext line"
+        with patch.object(server, "urlopen") as publish:
+            code, reminder = self.request("/v1/reminders", {"title": title})
+        self.assertEqual(code, 201)
+        self.assertTrue(reminder["notification_sent"])
+        notification = publish.call_args.args[0]
+        header = notification.get_header("X-title")
+        self.assertNotIn("\n", header)
+        self.assertNotIn("\r", header)
+        self.assertEqual(str(make_header(decode_header(header))), f"{long_title} Next line")
+        self.assertEqual(notification.data.decode(), title)
 
     def test_notification_failure_preserves_reminder(self):
         self.start_server(ntfy_url="http://localhost:8788", ntfy_topic="hermes-reminders")

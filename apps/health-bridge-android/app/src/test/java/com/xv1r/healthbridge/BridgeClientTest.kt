@@ -1,5 +1,6 @@
 package com.xv1r.healthbridge
 
+import java.util.concurrent.TimeUnit
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.json.JSONException
@@ -30,6 +31,13 @@ class BridgeClientTest {
         assertEquals("pixel", body.getString("device_id"))
         assertEquals("a", body.getJSONArray("upserts").getJSONObject(0).getString("record_id"))
         assertEquals("z", body.getJSONArray("deletions").getString(0))
+    }
+
+    @Test
+    fun syncAllowsResponsesBeyondTheReminderCallTimeout() {
+        server.enqueue(MockResponse().setBody("""{"upserted":0,"deleted":0}""")
+            .setBodyDelay(7, TimeUnit.SECONDS))
+        assertEquals(SyncResult(0, 0), BridgeClient(server.url("/")).sync("pixel", emptyList(), emptyList()))
     }
 
     @Test

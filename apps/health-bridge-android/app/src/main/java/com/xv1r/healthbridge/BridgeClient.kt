@@ -47,7 +47,9 @@ internal class BridgeClient(private val url: HttpUrl, private val token: String 
             .put("deletions", JSONArray(deletions))
 
     private fun sendSync(data: JSONObject): SyncResult {
-        val response = JSONObject(request(endpoint("v1", "health", "sync").build(), data.toString().toRequestBody(JSON)))
+        val response = JSONObject(request(
+            endpoint("v1", "health", "sync").build(), data.toString().toRequestBody(JSON), client = syncHttp,
+        ))
         return SyncResult(response.getInt("upserted"), response.getInt("deleted"))
     }
 
@@ -76,12 +78,12 @@ internal class BridgeClient(private val url: HttpUrl, private val token: String 
         path.forEach { addPathSegment(it) }
     }
 
-    private fun request(target: HttpUrl, body: RequestBody? = null): String {
+    private fun request(target: HttpUrl, body: RequestBody? = null, client: OkHttpClient = http): String {
         val request = Request.Builder().url(target).header("Accept", "application/json").apply {
             if (token.isNotEmpty()) header("Authorization", "Bearer $token")
             if (body != null) post(body)
         }.build()
-        http.newCall(request).execute().use { response ->
+        client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw BridgeHttpException(response.code)
             return response.body?.string().orEmpty()
         }
@@ -92,6 +94,11 @@ internal class BridgeClient(private val url: HttpUrl, private val token: String 
         val http = OkHttpClient.Builder()
             .callTimeout(6, TimeUnit.SECONDS)
             .followRedirects(false)
+            .build()
+        val syncHttp = http.newBuilder()
+            .callTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
             .build()
     }
 }

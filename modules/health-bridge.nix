@@ -13,6 +13,12 @@
     if publicOriginWithPort == null
     then publicOrigin
     else builtins.head publicOriginWithPort;
+  waitForTailscale = pkgs.writeShellScript "health-bridge-wait-for-tailscale" ''
+    set -o pipefail
+    until ${tailscale} status --json | ${lib.getExe pkgs.jq} -e '.BackendState == "Running"' >/dev/null; do
+      ${pkgs.coreutils}/bin/sleep 2
+    done
+  '';
   serveUnit = name: backend: localPort: httpsPort: {
     description = "${name} Tailscale Serve";
     after = ["tailscaled.service" backend];
@@ -21,11 +27,10 @@
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
-      ExecStartPre = "${tailscale} wait";
+      ExecStartPre = waitForTailscale;
+      TimeoutStartSec = "60s";
       ExecStart = "${tailscale} serve --bg --https=${toString httpsPort} http://${loopback localPort}";
       ExecStop = "${tailscale} serve --https=${toString httpsPort} off";
-      Restart = "on-failure";
-      RestartSec = 5;
     };
   };
 in {
