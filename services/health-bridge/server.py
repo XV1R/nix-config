@@ -61,7 +61,7 @@ METRICS = {
     "steps": ("count", sum),
     "resting_heart_rate": ("bpm", lambda xs: sum(xs) / len(xs)),
     "heart_rate_variability": ("rmssd_millis", lambda xs: sum(xs) / len(xs)),
-    "heart_rate": ("bpm", lambda xs: sum(xs) / len(xs)),
+    "heart_rate": ("bpm", lambda xs: sum(value * weight for value, weight in xs) / sum(weight for _, weight in xs)),
     "active_calories": ("kilocalories", sum),
     "exercise_session": ("duration_minutes", sum),
 }
@@ -221,6 +221,14 @@ def is_metric(value):
     return type(value) in (int, float) and 0 <= value <= 1e100 and math.isfinite(value)
 
 
+def heart_rate_weight(payload):
+    count = payload.get("sample_count")
+    if type(count) is int and 0 < count <= 1e100:
+        return count
+    samples = payload.get("samples")
+    return (len(samples) or 1) if isinstance(samples, list) else 1
+
+
 def summary(db, query):
     days = positive_int(query.get("days", "7"), "days", 365)
     since = utc_string(datetime.now(timezone.utc) - timedelta(days=days))
@@ -243,6 +251,8 @@ def summary(db, query):
             if value is None:
                 continue
             latest.setdefault(kind, {"start_time": record["start_time"], field: value})
+            if kind == "heart_rate":
+                value = value, heart_rate_weight(record["payload"])
             values.setdefault(kind, {}).setdefault(record["start_time"][:10], []).append(value)
     daily = {
         kind: {day: {METRICS[kind][0]: round(METRICS[kind][1](xs), 2)} for day, xs in by_day.items()}

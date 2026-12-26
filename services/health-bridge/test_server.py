@@ -119,6 +119,19 @@ class BridgeTest(unittest.TestCase):
                 self.assertEqual(result["latest"][kind][field], latest)
                 self.assertEqual(result["daily"][kind], {stamp[:10]: {field: daily}})
 
+    def test_daily_heart_rate_weights_each_record_by_sample_count(self):
+        stamp = server.now()
+        records = [
+            self.record("heart_rate", {"bpm": 90, "sample_count": 6}, record_id="counted", when=stamp),
+            self.record("heart_rate", {"samples": [{"bpm": 60}, {"bpm": 70}, {"bpm": 80}]},
+                        record_id="samples", when=stamp),
+            self.record("heart_rate", {"bpm": 50}, record_id="single", when=stamp),
+        ]
+        self.assertEqual(self.request("/v1/health/sync", {"upserts": records})[0], 200)
+        code, result = self.request("/v1/health/summary")
+        self.assertEqual(code, 200)
+        self.assertEqual(result["daily"]["heart_rate"][stamp[:10]], {"bpm": 80})
+
     def test_invalid_batch_is_atomic(self):
         row = self.record("steps", {"count": 5})
         for body in (
