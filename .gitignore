@@ -1,2 +1,6 @@
 *.zip
 result
+/apps/health-bridge-android/.gradle/
+/apps/health-bridge-android/build/
+/apps/health-bridge-android/app/build/
+/apps/health-bridge-android/local.properties

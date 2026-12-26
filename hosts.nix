@@ -135,11 +135,13 @@ in {
       ./modules/rex.nix
       ./modules/miniflux.nix
       ./titan/miniflux.nix
+      ./modules/health-bridge.nix
       # The agent MicroVM (see microvms/titan.nix).
       inputs.microvm.nixosModules.host
       ./microvms/titan.nix
       inputs.home-manager.nixosModules.home-manager
       {
+        services.health-bridge.enable = true;
         # Server baseline: base home.nix only — no walker, gnome,
         # discord, … appended.
         home-manager = hmFor "xavier" "/home/xavier" [];
