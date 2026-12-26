@@ -26,6 +26,7 @@ internal class HealthConnectSyncer(
         var token = settings.changesToken(destination)
         var total = SyncResult(0, 0)
         var usedBackfill = false
+        var uploaded = false
         while (true) {
             currentCoroutineContext().ensureActive()
             if (token == null) {
@@ -34,6 +35,7 @@ internal class HealthConnectSyncer(
                 // Capture changes during the snapshot as well as changes after it.
                 token = health.getChangesToken(ChangesTokenRequest(HealthRecords.types))
                 total += backfill(deviceId)
+                uploaded = uploaded || total.upserted > 0
                 settings.checkpoint(destination, token)
             }
             val page = health.getChanges(token)
@@ -49,6 +51,11 @@ internal class HealthConnectSyncer(
                 }
             }
             total += push(deviceId, delta)
+            uploaded = uploaded || delta.isNotEmpty()
+            if (!page.hasMore && !uploaded) {
+                settings.changesToken(destination)
+                total += bridge.sync(deviceId, emptyList(), emptyList())
+            }
             token = page.nextChangesToken
             settings.checkpoint(destination, token)
             if (!page.hasMore) return total
